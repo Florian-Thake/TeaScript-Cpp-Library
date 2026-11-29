@@ -8,6 +8,14 @@ NOTE: The dates are not the release dates, but a last commit date.
 ================
 VERSION 0.17.2 (not released yet, pre-release)
 ================
+    PARSER: various fixes for in-string-eval related parsing edge-cases and new line handlings, ...
+    ... and subscript/call chaining special handling inside binary operators.
+    - the whole string is now put into one expression if at least one in-string-eval is present.
+    - allow closing ) and ] on a distinct new line without ending the statement after it.
+      call( 1,
+            2
+          ) + 3 // works now as intended.
+    - new line enforcement before and after a (raw) string.
 
 
 ================

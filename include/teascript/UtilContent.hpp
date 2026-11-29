@@ -95,7 +95,6 @@ void debug_print_currentline_colored( teascript::Content const &r, bool const wi
     throw exception::parsing_error( c.CurrentLine(), c.CurrentColumn(), std::string( extract_current_line( c ) ), rFile, rText );
 }
 
-
 SourceLocation make_srcloc( std::shared_ptr<std::string> const &rFile, Content const &c, bool const extract_line = false )
 {
     auto loc = SourceLocation( c.CurrentLine(), c.CurrentColumn() );
@@ -111,6 +110,11 @@ SourceLocation make_srcloc( std::shared_ptr<std::string> const &rFile, Content c
     auto loc = make_srcloc( rFile, start, extract_line );
     loc.SetEnd( end.CurrentLine(), end.CurrentColumn() );
     return loc;
+}
+
+[[noreturn]] void throw_parsing_error( Content const &start, Content const &end, std::shared_ptr<std::string> const &rFile, std::string const &rText )
+{
+    throw exception::parsing_error( make_srcloc( rFile, start, end, true ), rText );
 }
 
 } // namespace {

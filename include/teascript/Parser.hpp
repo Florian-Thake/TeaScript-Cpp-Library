@@ -686,6 +686,7 @@ public:
         ++rHere;
         bool finish = false;
         bool in_string_eval = false;
+        bool at_least_one_in_string_eval = false;
         while( !finish ) {
             if( !in_string_eval ) {
                 std::string  str;
@@ -708,6 +709,11 @@ public:
                         if( in_string_eval_enabled ) {
                             if( rHere[1] == '(' ) {
                                 in_string_eval = true;
+                                if( !at_least_one_in_string_eval ) {
+                                    at_least_one_in_string_eval = true;
+                                    // the whole string will form one expression, e.g., ("test %(val)?!")
+                                    mState->StartPlainExpression( MakeSrcLoc( start ) );
+                                }
                                 break;
                             }
                         }
@@ -723,6 +729,9 @@ public:
                 // add the until here parsed string.
                 mState->AddASTNode( std::make_shared<ASTNode_Constant>( std::move(str) ) );
                 if( !in_string_eval ) {
+                    if( at_least_one_in_string_eval ) {
+                        mState->EndExpression( MakeSrcLoc( rHere ) );
+                    }
                     ++rHere;
                     finish = true;
                 }
@@ -766,7 +775,12 @@ public:
 
                 // then parse and add the in-string expression.
                 Content in_string_expr( expr );
-                ParseStatements( in_string_expr );
+                auto const old_size = mState->IndexStackSize();
+                bool const completed = ParseStatements( in_string_expr );
+                // check if expr left an odd state...
+                if( not completed || mState->is_in_comment || mState->is_in_rawstring > 0 || mState->IndexStackSize() != old_size ) {
+                    util::throw_parsing_error( start_eval, rHere - 1, mState->GetFilePtr(), "Invalid in-string-eval expression!" );
+                }
                 // add binary string concatenation operator for the rest of the string.
                 mState->AddASTNode( std::make_shared<ASTNode_Binary_Operator>( "%" ) );
 
@@ -1200,6 +1214,12 @@ public:
                 }
                 return false;
             }
+
+            [[noreturn]] void Throw( Content const &rHere, std::shared_ptr<std::string> const &rFile ) const
+            {
+                util::throw_parsing_error( rHere, rFile, "More than one statement/expression per line! '\\n' (line feed) missing!" );
+            }
+
         } next_line_required;
 
         // the loop tries to parse all until HasMore() of given input content returns false.
@@ -1220,6 +1240,7 @@ public:
                 if( mState->is_in_rawstring > 0 ) { // still in raw string ...
                     return not rHere.HasMore();
                 }
+                next_line_required.Set( rHere );
             } else if( HashLine( rHere ) ) {
 
             } else if( mState->disabled || mState->tsvm_mode ) {
@@ -1232,10 +1253,14 @@ public:
                     if( mState->is_in_comment ) {
                         return not rHere.HasMore();
                     }
-                } else if( RawString( rHere ) ) {
+                } else if( Content const raw_string_start = rHere; RawString( rHere ) ) {
+                    if( next_line_required.HasViolation( raw_string_start ) ) {
+                        next_line_required.Throw( raw_string_start, mState->GetFilePtr() );
+                    }
                     if( mState->is_in_rawstring > 0 ) { // still in raw string ...
                         return not rHere.HasMore();
                     }
+                    next_line_required.Set( rHere );
                 } else if( eSymFound const symfound = Symbol( rHere ); symfound != eSymFound::Nothing ) {
                     switch( symfound ) {
                     case eSymFound::Operator:
@@ -1245,7 +1270,7 @@ public:
                         if( mState->IsInCall() ) {
                             next_line_required.Unset();
                         } else if( next_line_required.HasViolation( rHere ) ) {
-                            util::throw_parsing_error( rHere, mState->GetFilePtr(), "More than one statement/expression per line! '\\n' (line feed) missing!" );
+                            next_line_required.Throw( rHere, mState->GetFilePtr() );
                         }
                         break;
                     case eSymFound::CloseExpr:
@@ -1257,7 +1282,7 @@ public:
                         break;
                     case eSymFound::OpenBlock:
                         if( next_line_required.HasViolation( rHere ) ) {
-                            util::throw_parsing_error( rHere, mState->GetFilePtr(), "More than one statement/expression per line! '\\n' (line feed) missing!" );
+                            next_line_required.Throw( rHere, mState->GetFilePtr() );
                         }
                         break;
                     case eSymFound::CloseBlock:
@@ -1281,57 +1306,57 @@ public:
                     }
                 } else if( Var_Def_Undef( rHere ) ) {
                     if( next_line_required.HasViolation( rHere ) ) {
-                        util::throw_parsing_error( rHere, mState->GetFilePtr(), "More than one statement/expression per line! '\\n' (line feed) missing!" );
+                        next_line_required.Throw( rHere, mState->GetFilePtr() );
                     }
                 } else if( Typeof_Typename( rHere ) ) {
                     next_line_required.Unset();
                 } else if( eFound const found_return = Return_Exit( rHere ) ) {
                     if( next_line_required.HasViolation( rHere ) ) {
-                        util::throw_parsing_error( rHere, mState->GetFilePtr(), "More than one statement/expression per line! '\\n' (line feed) missing!" );
+                        next_line_required.Throw( rHere, mState->GetFilePtr() );
                     }
                     if( found_return != FoundWith ) {
                         next_line_required.Set( rHere );
                     }
                 } else if( eFound const found_suspend = Suspend_Yield( rHere ) ) {
                     if( next_line_required.HasViolation( rHere ) ) {
-                        util::throw_parsing_error( rHere, mState->GetFilePtr(), "More than one statement/expression per line! '\\n' (line feed) missing!" );
+                        next_line_required.Throw( rHere, mState->GetFilePtr() );
                     }
                     if( found_suspend != FoundWith ) {
                         next_line_required.Set( rHere );
                     }
                 } else if( eFound const found_control = Control_Stop_Loop( rHere ) ) {
                     if( next_line_required.HasViolation( rHere ) ) {
-                        util::throw_parsing_error( rHere, mState->GetFilePtr(), "More than one statement/expression per line! '\\n' (line feed) missing!" );
+                        next_line_required.Throw( rHere, mState->GetFilePtr() );
                     }
                     if( found_control != FoundWith ) {
                         next_line_required.Set( rHere );
                     }
                 } else if( Func( rHere ) ) {
                     if( next_line_required.HasViolation( rHere ) ) {
-                        util::throw_parsing_error( rHere, mState->GetFilePtr(), "More than one statement/expression per line! '\\n' (line feed) missing!" );
+                        next_line_required.Throw( rHere, mState->GetFilePtr() );
                     }
                 } else if( Try_Catch( rHere ) ) {
                     next_line_required.Unset();
                 } else if( Repeat( rHere ) ) {
                     if( next_line_required.HasViolation( rHere ) ) {
-                        util::throw_parsing_error( rHere, mState->GetFilePtr(), "More than one statement/expression per line! '\\n' (line feed) missing!" );
+                        next_line_required.Throw( rHere, mState->GetFilePtr() );
                     }
                 } else if( Forall( rHere ) ) {
                     if( mState->IsInForallCondition() ) {
                         next_line_required.Unset();
                     } else if( next_line_required.HasViolation( rHere ) ) {
-                        util::throw_parsing_error( rHere, mState->GetFilePtr(), "More than one statement/expression per line! '\\n' (line feed) missing!" );
+                        next_line_required.Throw( rHere, mState->GetFilePtr() );
                     }
                 } else if( eFound const found_if = If_Else( rHere ) ) {
                     if( found_if == FoundIf && next_line_required.HasViolation( rHere ) ) {
-                        util::throw_parsing_error( rHere, mState->GetFilePtr(), "More than one statement/expression per line! '\\n' (line feed) missing!" );
+                        next_line_required.Throw( rHere, mState->GetFilePtr() );
                     } else if( found_if == FoundElse ) {
                         next_line_required.Unset();
                     }
                 } else if( eIDResult const resid = ID( rHere ) ) {
                     if( resid == IDResultID ) {
                         if( next_line_required.HasViolation( rHere ) ) {
-                            util::throw_parsing_error( rHere, mState->GetFilePtr(), "More than one statement/expression per line! '\\n' (line feed) missing!" );
+                            next_line_required.Throw( rHere, mState->GetFilePtr() );
                         }
                         if( !mState->IsInFunc() ) {
                             next_line_required.Set( rHere );
@@ -1339,14 +1364,14 @@ public:
                     } else { // Operator
                         next_line_required.Unset();
                     }
-                } else if( String( rHere, true ) ) {
-                    if( next_line_required.HasViolation( rHere ) ) {
-                        util::throw_parsing_error( rHere, mState->GetFilePtr(), "More than one statement/expression per line! '\\n' (line feed) missing!" );
+                } else if( Content const string_start = rHere; String( rHere, true ) ) {
+                    if( next_line_required.HasViolation( string_start ) ) {
+                        next_line_required.Throw( string_start, mState->GetFilePtr() );
                     }
                     next_line_required.Set( rHere );
                 } else if( Num( rHere ) ) {
                     if( next_line_required.HasViolation( rHere ) ) {
-                        util::throw_parsing_error( rHere, mState->GetFilePtr(), "More than one statement/expression per line! '\\n' (line feed) missing!" );
+                        next_line_required.Throw( rHere, mState->GetFilePtr() );
                     }
                     next_line_required.Set( rHere );
                 }
