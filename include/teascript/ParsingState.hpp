@@ -146,6 +146,12 @@ public:
         return mFileName;
     }
 
+    /// \returns the amount of elements inside the index stack. Means, how many nested nodes are currently still open.
+    size_t IndexStackSize() const noexcept
+    {
+        return mIndexStack.size();
+    }
+
     bool IsInIf() const noexcept
     {
         return !mIndexStack.empty() && mIndexStack.top().type == IndexState::If;
@@ -200,7 +206,7 @@ public:
 
     void EndFunc( SourceLocation loc = {} )
     {
-        // check if we have a starting if.
+        // check if we have a starting func.
         if( mIndexStack.empty() || !mWorkingAST.at( mIndexStack.top() )->IsDummy() || mIndexStack.top().type != IndexState::Func ) {
             throw exception::parsing_error( std::move( loc ), "EndFunc: There is no function definition!" );
         }
@@ -612,6 +618,12 @@ public:
                 EndFunc( std::move(loc) );
             }
         }
+
+        // for the case if there were line breaks during the expression, we open statement again to allow binary ops.
+        // a new line after the ] would set it to false anyway again.
+        // def x := { 1
+        //          } + 1
+        open_statement = true;
     }
 
     void StartParams( SourceLocation loc = {} )
@@ -773,6 +785,13 @@ public:
 
         // finally add new 
         AddASTNode( std::move( call_func ) );
+
+        // for the case if there were line breaks during the call expression, we open statement again to allow binary ops.
+        // a new line after the ) would set it to false anyway again.
+        // call( 1,
+        //       2
+        //     ) + 1
+        open_statement = true;
     }
 
 
@@ -810,13 +829,13 @@ public:
                 while( (ch->GetName() == "UnOp" || (ch->GetName() == "BinOp" && ch->GetDetail() != ".") )
                        && ch->HasChildren() /*safety!*/ ) {
                     auto inner = ch->PopChild();
-                    // add it uncoditional as last item, ch is inomplete now!
+                    // add it uncoditional as last item, ch is incomplete now!
                     mWorkingAST.push_back( std::move( ch ) );
                     ch = std::move( inner );
                 }
 #endif
-                // start the call for the id or lambda or (sequence of) dot operators.
-                if( ch->GetName() == "Id" || ch->GetName() == "Func" || (ch->GetName() == "BinOp" && ch->GetDetail() == ".") ) {
+                // start the call for the id or lambda or (sequence of) dot operators or subscript or chained call.
+                if( ch->GetName() == "Id" || ch->GetName() == "Func" || (ch->GetName() == "BinOp" && ch->GetDetail() == ".") || ch->GetName() == "Subscript" || ch->GetName() == "CallFunc" ) {
                     // add it uncoditional as last item and start Call-State
                     mWorkingAST.push_back( std::move( ch ) );
                     StartCall( std::move(loc) );
@@ -834,6 +853,11 @@ public:
         // END WORKAROUND
 #endif
 
+        StartPlainExpression( std::move( loc ) );
+    }
+
+    void StartPlainExpression( SourceLocation loc = {} )
+    {
         mIndexStack.push( IndexState{mWorkingAST.size(), IndexState::Expr} );
 
         // dummy node ensures that new nodes will be inserted after it - not inside it!
@@ -894,6 +918,12 @@ public:
         AddASTNode( std::move(expr) );
 
         // === END COMMON CODE BLOCK ===
+
+        // for the case if there were line breaks during the expression, we open statement again to allow binary ops.
+        // a new line after the ) would set it to false anyway again.
+        // ( 1
+        // ) + 1
+        open_statement = true;
     }
 
     void StartSubscript( SourceLocation loc = {} )
@@ -912,13 +942,13 @@ public:
                 while( (ch->GetName() == "UnOp" || (ch->GetName() == "BinOp" && ch->GetDetail() != "."))
                        && ch->HasChildren() /*safety!*/ ) {
                     auto inner = ch->PopChild();
-                    // add it uncoditional as last item, ch is inomplete now!
+                    // add it uncoditional as last item, ch is incomplete now!
                     mWorkingAST.push_back( std::move( ch ) );
                     ch = std::move( inner );
                 }
 #endif
-                // start the subscript operator for the id or called lambda/func or (sequence of) dot operators.
-                if( ch->GetName() == "Id" || ch->GetName() == "CallFunc" || (ch->GetName() == "BinOp" && ch->GetDetail() == ".") ) {
+                // start the subscript operator for the id or called lambda/func or (sequence of) dot operators or chained subscript/expression.
+                if( ch->GetName() == "Id" || ch->GetName() == "CallFunc" || (ch->GetName() == "BinOp" && ch->GetDetail() == ".") || ch->GetName() == "Subscript" || ch->GetName() == "Expression" ) {
                     // add it uncoditional as last item and start Call-State
                     mWorkingAST.push_back( std::move( ch ) );
                     //StartCall( std::move( loc ) );
@@ -992,6 +1022,12 @@ public:
 
         // finally add new 
         AddASTNode( std::move( sub ) );
+
+        // for the case if there were line breaks during the expression, we open statement again to allow binary ops.
+        // a new line after the ] would set it to false anyway again.
+        // tup[ 1
+        //    ] + 1
+        open_statement = true;
     }
 
     // helper function. checks if a new node, which needs a LHS, can be added.
