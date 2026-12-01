@@ -1082,9 +1082,9 @@ public:
         }
 
         if( params.empty() ) {
-            throw exception::eval_error( rLoc, "Subscript ASTNode incomplete! No index or key operand present!" );
+            throw exception::eval_error( rLoc, "Subscript Operator incomplete! No index or key operand present!" );
         } else if( params.size() > 1 ) {
-            throw exception::eval_error( rLoc, "Subscript ASTNode with more than one operand is not implemented!" );
+            throw exception::eval_error( rLoc, "Subscript Operator with more than one operand is not implemented!" );
         }
 
         switch( lhs.InternalType() ) {
@@ -1097,8 +1097,10 @@ public:
             return SetValue( lhs.GetValue<Buffer>(), params, rValue, shared, rLoc );
         case ValueObject::TypeMap:
             return SetValue( lhs.GetValue<Map>(), params, rValue, shared, rLoc );
+        case ValueObject::TypeNaV:
+            throw exception::eval_error( rLoc, "Subscript Operator has NaV (Not A Value) as LHS!" );
         default:
-            throw exception::eval_error( rLoc, "Subscript ASTNode with unsupported type!" );
+            throw exception::eval_error( rLoc, "Subscript Operator for unsupported type! Must be Tuple, Buffer or Map!" );
         }
     }
 
@@ -1160,9 +1162,9 @@ public:
     static ValueObject GetValueObject( ValueObject const &lhs, std::span<ValueObject const> const &params, SourceLocation const &rLoc = {} )
     {
         if( params.empty() ) {
-            throw exception::eval_error( rLoc, "Subscript ASTNode incomplete! No index or key operand present!" );
+            throw exception::eval_error( rLoc, "Subscript Operator incomplete! No index or key operand present!" );
         } else if( params.size() > 1 ) {
-            throw exception::eval_error( rLoc, "Subscript ASTNode with more than one operand is not implemented!" );
+            throw exception::eval_error( rLoc, "Subscript Operator with more than one operand is not implemented!" );
         }
 
         switch( lhs.InternalType() ) {
@@ -1172,8 +1174,10 @@ public:
             return GetValue( lhs.GetValue<Buffer>(), params, rLoc );
         case ValueObject::TypeMap:
             return GetValue( lhs.GetValue<Map>(), params, rLoc );
+        case ValueObject::TypeNaV:
+            throw exception::eval_error( rLoc, "Subscript Operator has NaV (Not A Value) as LHS!" );
         default:
-            throw exception::eval_error( rLoc, "Subscript ASTNode with unsupported type!" );
+            throw exception::eval_error( rLoc, "Subscript Operator for unsupported type! Must be Tuple, Buffer or Map!" );
         }
     }
 
@@ -1191,11 +1195,7 @@ public:
 
     ValueObject Eval( Context &rContext ) const override
     {
-        try {
-            return GetValueObject( rContext );
-        } catch( exception::bad_value_cast const & ) {
-            throw exception::eval_error( GetSourceLocation(), "Subscript Operator: LHS is not a Tuple or Buffer!" );
-        }
+        return GetValueObject( rContext );
     }
 };
 
@@ -1280,7 +1280,10 @@ public:
     ValueObject AddValueObject( Context &rContext, ValueObject const &rVal )
     {
         Check();
-        ValueObject  lhs = mChildren[0]->Eval( rContext ); // NOTE: lhs might be a temporary object!!!S
+        ValueObject  lhs = mChildren[0]->Eval( rContext ); // NOTE: lhs might be a temporary object!!!
+        if( lhs.InternalType() != ValueObject::TypeTuple ) {
+            throw exception::eval_error( GetSourceLocation(), "Dot Operator: LHS is not a Tuple/Record/Class/Module/Namespace!" );
+        }
         if( lhs.IsConst() ) {
             throw exception::eval_error( GetSourceLocation(), "Tuple is const. Elements cannot be added!" );
         }
@@ -1321,6 +1324,10 @@ public:
         Check();
         ValueObject  lhs = mChildren[0]->Eval( rContext ); // NOTE: lhs might be a temporary object!!!
 
+        if( lhs.InternalType() != ValueObject::TypeTuple ) {
+            throw exception::eval_error( GetSourceLocation(), "Dot Operator: LHS is not a Tuple/Record/Class/Module/Namespace!" );
+        }
+
         if( lhs.IsConst() ) {
             throw exception::eval_error( GetSourceLocation(), "Tuple is const. Elements cannot be changed!" );
         }
@@ -1342,6 +1349,10 @@ public:
         Check();
         ValueObject  lhs = mChildren[0]->Eval( rContext ); // NOTE: lhs might be a temporary object!!!
 
+        if( lhs.InternalType() != ValueObject::TypeTuple ) {
+            throw exception::eval_error( GetSourceLocation(), "Dot Operator: LHS is not a Tuple/Record/Class/Module/Namespace!" );
+        }
+
         if( lhs.IsConst() ) {
             throw exception::eval_error( GetSourceLocation(), "Tuple is const. Elements cannot be removed!" );
         }
@@ -1358,6 +1369,9 @@ public:
     {
         Check();
         ValueObject  lhs = mChildren[0]->Eval( rContext ); // NOTE: lhs might be a temporary object!!!
+        if( lhs.InternalType() != ValueObject::TypeTuple ) {
+            throw exception::eval_error( GetSourceLocation(), "Dot Operator: LHS is not a Tuple/Record/Class/Module/Namespace!" );
+        }
         auto const &tuple = lhs.GetConstValue<Tuple>();
 
         auto const idx = GetIndex( tuple, rContext ); // throws on error!
@@ -1368,11 +1382,7 @@ public:
 
     ValueObject Eval( Context &rContext ) const override
     {
-        try {
-            return GetValueObject( rContext );
-        } catch( exception::bad_value_cast const & ) {
-            throw exception::eval_error( GetSourceLocation(), "Dot Operator: LHS is not a Tuple/Record/Class/Module/Namespace!" );
-        }
+        return GetValueObject( rContext );
     }
 
 };
