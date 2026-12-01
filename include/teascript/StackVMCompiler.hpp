@@ -847,6 +847,7 @@ private:
         if( rNode->HasChildren() ) {
 
             for( auto it = rNode->begin(); it != rNode->end(); ++it ) {
+                auto const instr_size_pre_statement = mInstructions.size();
                 RecursiveBuildTSVMCode( *it );
                 // all but the last top level scope must pop their results for not make the stack dirty
                 // but don't do this for TSVM assembly nodes. they must handle it manually!
@@ -855,7 +856,8 @@ private:
                 } else if( mState.node_level == mState.stack_node_level.top() ) {
                     if( it != std::prev( rNode->end() ) ) {
                         // if last instr is a push we can replace or even remove it!
-                        if( mInstructions.back().instr == eTSVM_Instr::Push ) {
+                        // but only if the Push is the whole statement, otherwise we may affect jump address of an else
+                        if( mInstructions.back().instr == eTSVM_Instr::Push && (mInstructions.size() - instr_size_pre_statement) == 1 ) {
                             if( mOptLevel >= eOptimize::O1 ) {
                                 mInstructions.pop_back();
                             } else if( mOptLevel == eOptimize::O0 ) { // not for debug!

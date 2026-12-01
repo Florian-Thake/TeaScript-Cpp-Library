@@ -620,7 +620,7 @@ public:
         }
 
         // for the case if there were line breaks during the expression, we open statement again to allow binary ops.
-        // a new line after the ] would set it to false anyway again.
+        // a new line after the } would set it to false anyway again.
         // def x := { 1
         //          } + 1
         open_statement = true;
@@ -947,20 +947,8 @@ public:
                     ch = std::move( inner );
                 }
 #endif
-                // start the subscript operator for the id or called lambda/func or (sequence of) dot operators or chained subscript/expression.
-                if( ch->GetName() == "Id" || ch->GetName() == "CallFunc" || (ch->GetName() == "BinOp" && ch->GetDetail() == ".") || ch->GetName() == "Subscript" || ch->GetName() == "Expression" ) {
-                    // add it uncoditional as last item and start Call-State
-                    mWorkingAST.push_back( std::move( ch ) );
-                    //StartCall( std::move( loc ) );
-                    //return;
-                } else {
-                    // bad luck, put it back...
-#if TEASCRIPT_ENABLED_STARTCALL_DEEP_LIFTING
-                    AddASTNode( std::move( ch ) ); // this will re-build a complete branch if we lifted it up above!
-#else 
-                    mWorkingAST.back()->AddChildNode( std::move( ch ) );
-#endif
-                }
+                // start the subscript operator
+                mWorkingAST.push_back( std::move( ch ) );
             }
         }
         // END WORKAROUND
@@ -1056,6 +1044,13 @@ public:
 #define TRACE3( node1, node2, node3, text ) (void)0
 #endif
         assert( node.get() != nullptr );
+
+        // clear the if cache: An else must follow an if as the next node. All other new nodes makes an else impossible.
+        // but don't remove an ongoing else branch (hit==true).
+        if( !mCache.empty() && !mCache.top().hit ) {
+            mCache.pop();
+        }
+
         if( node->NeedLHS() ) {   // usually binary operators need LHS
             if( mWorkingAST.empty() || !open_statement ) {
                 throw exception::lhs_missing( node->GetSourceLocation(), "AddASTNode: LHS not present");
@@ -1130,11 +1125,6 @@ public:
             //NOTE: here we could optimize the last ?
             TRACE1( node, "adding node {0}.\n" );
             mWorkingAST.emplace_back( std::move( node ) );
-
-            // clear cache when new statement was added.
-            if( !mCache.empty() && !mCache.top().hit ) {
-                mCache.pop();
-            }
 
             open_statement = true;
         }

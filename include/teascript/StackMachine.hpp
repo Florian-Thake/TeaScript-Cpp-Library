@@ -791,8 +791,15 @@ private:
                     auto const &id  = mStack[s - 2];
                     auto       &obj = mStack[s - 3];
 
+                    if( obj.InternalType() != ValueObject::TypeTuple ) {
+                        HandleException( std::make_exception_ptr( exception::eval_error( "Dot Operator: LHS is not a Tuple/Record/Class/Module/Namespace!" ) ) );
+                        run = false;
+                        continue;
+                    }
                     if( obj.IsConst() ) {
-                        HandleException( std::make_exception_ptr( exception::eval_error( "Tuple is const. Elements cannot be added!" ) ) );
+                        HandleException( std::make_exception_ptr( exception::eval_error( current_instr.instr == eTSVM_Instr::SetElement 
+                                                                                         ? "Tuple is const. Elements cannot be changed!"
+                                                                                         : "Tuple is const. Elements cannot be added!" ) ) );
                         run = false;
                         continue;
                     }
@@ -823,6 +830,11 @@ private:
                     continue;
                 } else {
                     auto &lhs = mStack.back();
+                    if( lhs.InternalType() != ValueObject::TypeTuple ) {
+                        HandleException( std::make_exception_ptr( exception::eval_error( "Dot Operator: LHS is not a Tuple/Record/Class/Module/Namespace!" ) ) );
+                        run = false;
+                        continue;
+                    }
                     if( current_instr.instr == eTSVM_Instr::UndefElement && lhs.IsConst() ) {
                         HandleException( std::make_exception_ptr( exception::eval_error( "Tuple is const. Elements cannot be removed!" ) ) );
                         run = false;

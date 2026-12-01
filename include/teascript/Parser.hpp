@@ -358,7 +358,7 @@ public:
                         SkipWhitespace( rHere );
                         // now we need an operator
                         auto res = p.Symbol( rHere );
-                        if( res == eSymFound::Operator ) {
+                        if( res == eSymFound::BinaryOperator ) {
                             SkipWhitespace( rHere );
                             // extract given version number.
                             auto const  v = ScanVersionNumber( rHere );
@@ -398,7 +398,7 @@ public:
 
                     if( not ok ) {
                         auto const id_res = ID( rHere ); // for Bool!
-                        if( id_res == IDResultOperator ) { // the ASTNode_TSM should throw already...
+                        if( id_res == IDResultBinaryOperator || id_res == IDResultUnaryOperator ) { // the ASTNode_TSM should throw already...
                             util::throw_parsing_error( rHere, mState->GetFilePtr(), "expecting an constant value for the TSVM payload." );
                         } else if( id_res == IDNotFound ) {
                             mState->AddASTNode( std::make_shared<ASTNode_Constant>(ValueObject()) );
@@ -432,7 +432,7 @@ public:
         } else {
              // single line comment (counts until end of line)
             if( rHere.Remaining() > 0 && rHere == '/' && rHere[1] == '/' ) {
-                SkipToNextLine( rHere );
+                rHere.MoveToLineFeed(); // don't skip it here, otherwise NewLine() won't be executed and that can lead to unexpected syntax misbehaviors!
                 return true;
             }
 
@@ -795,7 +795,8 @@ public:
     enum eIDResult
     {
         IDNotFound = 0,
-        IDResultOperator,
+        IDResultBinaryOperator,
+        IDResultUnaryOperator,
         IDResultID
     };
 
@@ -820,19 +821,19 @@ public:
         } else if( id == "and" || id == "or" || id == "mod" // logical and / or, arithmetic modulo
                 || id == "lt"  || id == "le" || id == "gt" || id == "ge" || id == "ne" || id == "eq" ) { // comparison
             mState->AddASTNode( std::make_shared<ASTNode_Binary_Operator>( std::string( id ), MakeSrcLoc( start ) ) );
-            return IDResultOperator;
+            return IDResultBinaryOperator;
         } else if( id == "not" || id == "bit_not" ) { // logical not / bit not
             mState->AddASTNode( std::make_shared<ASTNode_Unary_Operator>( std::string( id ), MakeSrcLoc( start ) ) );
-            return IDResultOperator;
+            return IDResultUnaryOperator;
         } else if( id == "bit_and" || id == "bit_or" || id == "bit_xor" || id == "bit_lsh" || id == "bit_rsh" ) { // bit and|or|xor, lsh|rsh
             mState->AddASTNode( std::make_shared<ASTNode_Bit_Operator>( std::string( id ), MakeSrcLoc( start ) ) );
-            return IDResultOperator;
+            return IDResultBinaryOperator;
         } else if( id == "is" ) { // is type operator
             mState->AddASTNode( std::make_shared<ASTNode_Is_Type>( MakeSrcLoc( start, rHere ) ) );
-            return IDResultOperator;
+            return IDResultBinaryOperator;
         } else if( id == "as" ) { // is type operator
             mState->AddASTNode( std::make_shared<ASTNode_As_Type>( MakeSrcLoc( start, rHere ) ) );
-            return IDResultOperator;
+            return IDResultBinaryOperator;
         }
 
         // NOTE: With the actual design kind of superfluous. Only for somebody calls this function from outside directly.
@@ -848,7 +849,8 @@ public:
     enum class eSymFound
     {
         Nothing = 0,
-        Operator,
+        BinaryOperator,
+        UnaryOperator,
         OpenExpr,
         CloseExpr,
         OpenBlock,
@@ -865,18 +867,21 @@ public:
         case '-':
         case '+': 
             {
+                eSymFound res = eSymFound::Nothing;
                 char const op = *rHere;
                 if( mState->CanAddNodeWhichNeedLHS() ) {
                     mState->AddASTNode( std::make_shared<ASTNode_Binary_Operator>( std::string( 1, op ), MakeSrcLoc( start ) ) );
+                    res = eSymFound::BinaryOperator;
                 } else if( std::isdigit( static_cast<unsigned char>(rHere[1])) ) {
                     // parse as -Num/+Num constant!
-                    return eSymFound::Nothing;
+                    return res;
                 } else {
                     // unary operator +/-
                     mState->AddASTNode( std::make_shared<ASTNode_Unary_Operator>( std::string( 1, op ), MakeSrcLoc( start ) ) );
+                    res = eSymFound::UnaryOperator;
                 }
                 ++rHere;
-                return eSymFound::Operator;
+                return res;
             }
         case '*':
         case '/':
@@ -885,13 +890,13 @@ public:
                 char const op = *rHere;
                 mState->AddASTNode( std::make_shared<ASTNode_Binary_Operator>( std::string( 1, op ), MakeSrcLoc( start ) ) );
                 ++rHere;
-                return eSymFound::Operator;
+                return eSymFound::BinaryOperator;
             }
         case '.':
             {
                 mState->AddASTNode( std::make_shared<ASTNode_Dot_Operator>( MakeSrcLoc( start ) ) );
                 ++rHere;
-                return eSymFound::Operator;
+                return eSymFound::BinaryOperator;
             }
         case '<':
         case '>':
@@ -903,27 +908,27 @@ public:
                     ++rHere;
                 }
                 mState->AddASTNode( std::make_shared<ASTNode_Binary_Operator>( op, MakeSrcLoc( start ) ) );
-                return eSymFound::Operator;
+                return eSymFound::BinaryOperator;
             }
         case '=':
             if( rHere[1] == '=' ) {
                 rHere += 2;
                 mState->AddASTNode( std::make_shared<ASTNode_Binary_Operator>( "==", MakeSrcLoc( start ) ) );
-                return eSymFound::Operator;
+                return eSymFound::BinaryOperator;
             }
             return eSymFound::Nothing;
         case '!':
             if( rHere[1] == '=' ) {
                 rHere += 2;
                 mState->AddASTNode( std::make_shared<ASTNode_Binary_Operator>( "!=", MakeSrcLoc( start ) ) );
-                return eSymFound::Operator;
+                return eSymFound::BinaryOperator;
             }
             return eSymFound::Nothing;
         case ':':
             if( rHere[1] == '=' ) {
                 rHere += 2;
                 mState->AddASTNode( std::make_shared<ASTNode_Assign>( false /*not shared / copy*/, MakeSrcLoc( start ) ) );
-                return eSymFound::Operator;
+                return eSymFound::BinaryOperator;
             }
             return eSymFound::Nothing;
         case '@':
@@ -931,15 +936,15 @@ public:
             case '@':
                 rHere += 2;
                 mState->AddASTNode( std::make_shared<ASTNode_Binary_Operator>( "@@", MakeSrcLoc( start ) ) ); // shared_with
-                return eSymFound::Operator;
+                return eSymFound::BinaryOperator;
             case '=':
                 rHere += 2;
                 mState->AddASTNode( std::make_shared<ASTNode_Assign>( true /* shared*/, MakeSrcLoc( start ) ) );
-                return eSymFound::Operator;
+                return eSymFound::BinaryOperator;
             case '?':
                 rHere += 2;
                 mState->AddASTNode( std::make_shared<ASTNode_Unary_Operator>( "@?", MakeSrcLoc( start ) ) ); // share_count
-                return eSymFound::Operator;
+                return eSymFound::UnaryOperator;
             }
             return eSymFound::Nothing;
         case '[':
@@ -974,7 +979,7 @@ public:
         case ',': // like new line
             mState->NewLine();
             ++rHere;
-            return eSymFound::Operator; // same effect.
+            return eSymFound::BinaryOperator; // same effect.
         default:
             return eSymFound::Nothing;
         }   
@@ -1023,10 +1028,12 @@ public:
         NotFound = 0,
         FoundOpen,     // obsolete now (handled by Symbol())
         FoundClose,    // obsolete now (handled by Symbol())
-        FoundIf   = FoundOpen,
-        FoundElse = FoundClose,
+        FoundIf      = FoundOpen,
+        FoundElse    = FoundClose,
         FoundControl = FoundOpen,
         FoundWith    = FoundClose,
+        FoundTry     = FoundOpen,
+        FoundCatch   = FoundClose,
     };
 
     eFound Control_Stop_Loop( Content &rHere )
@@ -1159,7 +1166,7 @@ public:
         return false;
     }
 
-    bool Try_Catch( Content &rHere )
+    eFound Try_Catch( Content &rHere )
     {
         Content const start = rHere;
         if( CheckWordAndMove( "catch", rHere ) ) {
@@ -1186,12 +1193,12 @@ public:
 
             mState->AddASTNode( std::make_shared<ASTNode_Catch>( errname, MakeSrcLoc( start, rHere ) ) );
 
-            return true;
+            return FoundCatch;
         } else if( CheckWordAndMove( "try", rHere ) ) {
             mState->AddASTNode( std::make_shared<ASTNode_Try>( MakeSrcLoc( start, rHere ) ) );
-            return true;
+            return FoundTry;
         }
-        return false;
+        return NotFound;
     }
 
 
@@ -1260,13 +1267,14 @@ public:
             } else {
                 SkipWhitespace( rHere );
 
+                Content const  pos2 = rHere; // save current pos
                 if( Comment( rHere ) ) {
                     if( mState->is_in_comment ) {
                         return not rHere.HasMore();
                     }
-                } else if( Content const raw_string_start = rHere; RawString( rHere ) ) {
-                    if( next_line_required.HasViolation( raw_string_start ) ) {
-                        next_line_required.Throw( raw_string_start, mState->GetFilePtr() );
+                } else if( RawString( rHere ) ) {
+                    if( next_line_required.HasViolation( pos2 ) ) {
+                        next_line_required.Throw( pos2, mState->GetFilePtr() );
                     }
                     if( mState->is_in_rawstring > 0 ) { // still in raw string ...
                         return not rHere.HasMore();
@@ -1274,14 +1282,14 @@ public:
                     next_line_required.Set( rHere );
                 } else if( eSymFound const symfound = Symbol( rHere ); symfound != eSymFound::Nothing ) {
                     switch( symfound ) {
-                    case eSymFound::Operator:
+                    case eSymFound::BinaryOperator:
                         next_line_required.Unset();
                         break;
                     case eSymFound::OpenExpr:
                         if( mState->IsInCall() ) {
                             next_line_required.Unset();
                         } else if( next_line_required.HasViolation( rHere ) ) {
-                            next_line_required.Throw( rHere, mState->GetFilePtr() );
+                            next_line_required.Throw( pos2, mState->GetFilePtr() );
                         }
                         break;
                     case eSymFound::CloseExpr:
@@ -1291,9 +1299,10 @@ public:
                             next_line_required.Set( rHere );
                         }
                         break;
+                    case eSymFound::UnaryOperator:
                     case eSymFound::OpenBlock:
                         if( next_line_required.HasViolation( rHere ) ) {
-                            next_line_required.Throw( rHere, mState->GetFilePtr() );
+                            next_line_required.Throw( pos2, mState->GetFilePtr() );
                         }
                         break;
                     case eSymFound::CloseBlock:
@@ -1317,72 +1326,84 @@ public:
                     }
                 } else if( Var_Def_Undef( rHere ) ) {
                     if( next_line_required.HasViolation( rHere ) ) {
-                        next_line_required.Throw( rHere, mState->GetFilePtr() );
+                        next_line_required.Throw( pos2, mState->GetFilePtr() );
                     }
                 } else if( Typeof_Typename( rHere ) ) {
-                    next_line_required.Unset();
+                    if( next_line_required.HasViolation( rHere ) ) {
+                        next_line_required.Throw( pos2, mState->GetFilePtr() );
+                    }
                 } else if( eFound const found_return = Return_Exit( rHere ) ) {
                     if( next_line_required.HasViolation( rHere ) ) {
-                        next_line_required.Throw( rHere, mState->GetFilePtr() );
+                        next_line_required.Throw( pos2, mState->GetFilePtr() );
                     }
                     if( found_return != FoundWith ) {
                         next_line_required.Set( rHere );
                     }
                 } else if( eFound const found_suspend = Suspend_Yield_Breakpoint( rHere ) ) {
                     if( next_line_required.HasViolation( rHere ) ) {
-                        next_line_required.Throw( rHere, mState->GetFilePtr() );
+                        next_line_required.Throw( pos2, mState->GetFilePtr() );
                     }
                     if( found_suspend != FoundWith ) {
                         next_line_required.Set( rHere );
                     }
                 } else if( eFound const found_control = Control_Stop_Loop( rHere ) ) {
                     if( next_line_required.HasViolation( rHere ) ) {
-                        next_line_required.Throw( rHere, mState->GetFilePtr() );
+                        next_line_required.Throw( pos2, mState->GetFilePtr() );
                     }
                     if( found_control != FoundWith ) {
                         next_line_required.Set( rHere );
                     }
                 } else if( Func( rHere ) ) {
                     if( next_line_required.HasViolation( rHere ) ) {
-                        next_line_required.Throw( rHere, mState->GetFilePtr() );
+                        next_line_required.Throw( pos2, mState->GetFilePtr() );
                     }
-                } else if( Try_Catch( rHere ) ) {
-                    next_line_required.Unset();
+                } else if( eFound const found_try = Try_Catch( rHere ) ) {
+                    if( found_try == FoundTry ) {
+                        if( next_line_required.HasViolation( rHere ) ) {
+                            next_line_required.Throw( pos2, mState->GetFilePtr() );
+                        }
+                    } else {
+                        next_line_required.Unset();
+                    }
                 } else if( Repeat( rHere ) ) {
                     if( next_line_required.HasViolation( rHere ) ) {
-                        next_line_required.Throw( rHere, mState->GetFilePtr() );
+                        next_line_required.Throw( pos2, mState->GetFilePtr() );
                     }
                 } else if( Forall( rHere ) ) {
                     if( mState->IsInForallCondition() ) {
                         next_line_required.Unset();
                     } else if( next_line_required.HasViolation( rHere ) ) {
-                        next_line_required.Throw( rHere, mState->GetFilePtr() );
+                        next_line_required.Throw( pos2, mState->GetFilePtr() );
                     }
                 } else if( eFound const found_if = If_Else( rHere ) ) {
                     if( found_if == FoundIf && next_line_required.HasViolation( rHere ) ) {
-                        next_line_required.Throw( rHere, mState->GetFilePtr() );
+                        next_line_required.Throw( pos2, mState->GetFilePtr() );
                     } else if( found_if == FoundElse ) {
                         next_line_required.Unset();
                     }
                 } else if( eIDResult const resid = ID( rHere ) ) {
                     if( resid == IDResultID ) {
                         if( next_line_required.HasViolation( rHere ) ) {
-                            next_line_required.Throw( rHere, mState->GetFilePtr() );
+                            next_line_required.Throw( pos2, mState->GetFilePtr() );
                         }
                         if( !mState->IsInFunc() ) {
                             next_line_required.Set( rHere );
                         }
-                    } else { // Operator
+                    } else if( resid == IDResultUnaryOperator ) {
+                        if( next_line_required.HasViolation( rHere ) ) {
+                            next_line_required.Throw( pos2, mState->GetFilePtr() );
+                        }
+                    } else { // BinaryOperator
                         next_line_required.Unset();
                     }
-                } else if( Content const string_start = rHere; String( rHere, true ) ) {
-                    if( next_line_required.HasViolation( string_start ) ) {
-                        next_line_required.Throw( string_start, mState->GetFilePtr() );
+                } else if( String( rHere, true ) ) {
+                    if( next_line_required.HasViolation( pos2 ) ) {
+                        next_line_required.Throw( pos2, mState->GetFilePtr() );
                     }
                     next_line_required.Set( rHere );
                 } else if( Num( rHere ) ) {
                     if( next_line_required.HasViolation( rHere ) ) {
-                        next_line_required.Throw( rHere, mState->GetFilePtr() );
+                        next_line_required.Throw( pos2, mState->GetFilePtr() );
                     }
                     next_line_required.Set( rHere );
                 }

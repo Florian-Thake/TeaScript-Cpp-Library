@@ -8,14 +8,21 @@ NOTE: The dates are not the release dates, but a last commit date.
 ================
 VERSION 0.18.0 (not released yet, pre-release)
 ================
+    COMPILER: fixed an optimization bug for >=O1 which may have resulted in a wrong jump address for an else.
+
     PARSER: various fixes for in-string-eval related parsing edge-cases and new line handlings, ...
-    ... and subscript/call chaining special handling inside binary operators.
+    ... and subscript/call chaining special handling inside binary operators ...
+    ... and ensure to allow an else only right after the if ended.
     - the whole string is now put into one expression if at least one in-string-eval is present.
     - allow closing ) and ] on a distinct new line without ending the statement after it.
       call( 1,
             2
           ) + 3 // works now as intended.
     - new line enforcement before and after a (raw) string.
+    - new line enforcement before unary operators like 'not', 'typeof', 'typename', etc.
+    - improved parser error marker for more than one statement per line error.
+    
+    PARSER/STACKVM: improved and streamlined Subscript/Dot Operator error messages.
 
     CORELIB: BREAKING: made config::NoEvalFile deprecated because its assumed behavior is misleading.
     - Please, use NoFileRead | NoEval instead if you really want disable _all_ file read _and_ all eval.
