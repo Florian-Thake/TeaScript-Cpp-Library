@@ -167,7 +167,8 @@ public:
     /// \returns the byte position of glyph \param glyph in rStr. rStr must be a valid UTF-8 encoded string.
     static long long StrUTF8GlyphToBytePos( std::string const &rStr, long long const glyph )
     {
-        return static_cast<long long>(util::utf8_glyph_to_byte_pos( rStr, glyph ));
+        auto const pos = util::utf8_glyph_to_byte_pos( rStr, glyph );
+        return pos == std::string::npos ? -1LL : static_cast<long long>(pos);
     }
 
     /// \returns a complete UTF-8 code point as std::string where \param at poitns into or an empty string when out of range.
@@ -699,7 +700,7 @@ public:
     static long long TupleIndexOf( Tuple const &rTuple, std::string const &rName )
     {
         auto const idx = rTuple.IndexOfKey( rName );
-        return idx > static_cast<size_t>(std::numeric_limits<long long>::max()) ? -1LL : static_cast<long long>(idx);
+        return idx > static_cast<size_t>(std::numeric_limits<std::make_signed_t<std::size_t>>::max()) ? -1LL : static_cast<long long>(idx);
     }
 
     static std::string TupleNameOf( Tuple const &rTuple, long long const idx )

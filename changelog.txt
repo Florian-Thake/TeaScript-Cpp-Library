@@ -8,6 +8,8 @@ NOTE: The dates are not the release dates, but a last commit date.
 ================
 VERSION 0.18.0 (not released yet, pre-release)
 ================
+    CORELIB: fixed _tuple_index_of, tuple_contains and _strglyphtobytepos for 32 bit platforms.
+
     COMPILER: fixed an optimization bug for >=O1 which may have resulted in a wrong jump address for an else.
 
     PARSER: various fixes for in-string-eval related parsing edge-cases and new line handlings, ...
