@@ -6,8 +6,12 @@ NOTE: The dates are not the release dates, but a last commit date.
 
 
 ================
-VERSION 0.17.2 (not released yet, pre-release)
+VERSION 0.17.2, Sa Dec 05 21:24:52 2026
 ================
+    VERSION: 0.17.2 - patch release: fixed a wrong else jump address with >=O1 and parsing edge cases for in-string-eval and new lines.
+
+    NOTE: The parser is stricter now: code which was wrongly accepted before, e.g., a unary operator like 'not' after an expression on the same line, results in a parsing error now.
+
     COMPILER: fixed an optimization bug for >=O1 which may have resulted in a wrong jump address for an else.
 
     PARSER: various fixes for in-string-eval related parsing edge-cases and new line handlings, ...
