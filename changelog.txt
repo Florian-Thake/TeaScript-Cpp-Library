@@ -6,6 +6,11 @@ NOTE: The dates are not the release dates, but a last commit date.
 
 
 ================
+VERSION 0.17.2 (not released yet, pre-release)
+================
+
+
+================
 VERSION 0.17.1, Mo Oct 26 12:40:01 2026
 ================
     VERSION: 0.17.1 - patch release: fixed forall regression for one element Tuples/Maps, O2 optimization issues and more.
