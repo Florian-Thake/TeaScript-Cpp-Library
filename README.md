@@ -23,8 +23,10 @@ Read all about the re-launch in the corresponding blog post:<br>
 https://teascript.run-by-ai.cloud/blog/relaunch-of-the-teascript-home-page/
 
 # About TeaScript
-**Patch Release 0.17.1:** TeaScript 0.17.1 fixes a regression of 0.17.0 in the forall loop for one element sized Tuples/Maps, issues with the O2 optimization and some more bugs.<br>
-It is available in the [download section](https://teascript.run-by-ai.cloud/teascript/downloads/), as [GitHub Release](https://github.com/Florian-Thake/TeaScript-Cpp-Library/releases/tag/v0.17.1) and on the branch [patch/0.17.1](https://github.com/Florian-Thake/TeaScript-Cpp-Library/tree/patch/0.17.1). (The main branch contains all fixes as well.)<br>
+**🎂 4 years TeaScript:** On the 12th December in 2022 the first public release of TeaScript (0.8.0) was published. For the 4th anniversary, the patch release 0.17.2 is published.<br>
+<br>**Patch Release 0.17.2:** TeaScript 0.17.2 fixes a wrong jump address for an else with optimization level O1 or higher and several parsing edge cases (e.g., a closing `)` or `]` on a distinct new line, strings with in-string evaluation inside expressions).<br>
+It already contains the fixes of the previous patch release 0.17.1: a regression of 0.17.0 in the forall loop for one element sized Tuples/Maps, issues with the O2 optimization and some more bugs.<br>
+It is available in the [download section](https://teascript.run-by-ai.cloud/teascript/downloads/), as [GitHub Release](https://github.com/Florian-Thake/TeaScript-Cpp-Library/releases/tag/v0.17.2) and on the branch [patch/0.17.2](https://github.com/Florian-Thake/TeaScript-Cpp-Library/tree/patch/0.17.2). (The main branch contains all fixes as well.)<br>
 <br>**What is new in TeaScript 0.17.0?** TeaScript 0.17 comes with a new Map type, a try statement for convenient error propagation, the reflection extension for C++ structs and more.<br>
 <br>Get all infos in the **latest blog post**:<br>
 https://teascript.run-by-ai.cloud/blog/release-of-teascript-0-17-0/ <br>
